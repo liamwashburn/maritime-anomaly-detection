@@ -1,90 +1,59 @@
 # Maritime Vessel Anomaly Detection System
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.28%2B-red?style=flat-square)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3%2B-orange?style=flat-square)
-![Plotly](https://img.shields.io/badge/Plotly-5.17%2B-purple?style=flat-square)
-
-## Overview
-
-An end-to-end machine learning pipeline for maritime domain awareness, combining unsupervised anomaly detection (Isolation Forest) with rule-based behavioral analysis to identify anomalous vessel activity from AIS (Automatic Identification System) tracking data.
-
-The dashboard surfaces behavioral outliers — speed spikes, erratic course changes, transmission blackouts, and unusual geographic positioning — against a 30-day vessel movement history in the North Atlantic / US East Coast corridor.
+A research-informed anomaly detection pipeline for maritime vessel behavior using real AIS (Automatic Identification System) data from the NOAA/US Coast Guard. The system processes vessel position records, engineers behavioral features from transponder signals, and flags suspicious activity using a combination of unsupervised machine learning and rule-based detection.
 
 ---
 
-## Technical Approach
+## Overview
 
-### Data Pipeline & Feature Engineering
+This project was developed to explore maritime domain awareness using publicly available AIS data. The methodology was informed by published research on unsupervised approaches to maritime anomaly detection, specifically the decision to use Isolation Forest rather than a supervised classifier, since labeled vessel anomaly data is not readily available in the public domain.
 
-Raw AIS pings (MMSI, timestamp, lat/lon, speed, course, vessel type) are transformed into a feature-rich behavioral record per ping:
-
-| Feature | Description |
-|---|---|
-| `speed` | Instantaneous vessel speed in knots |
-| `course_change_rate` | Absolute angular heading change vs. prior ping (°), wrap-corrected |
-| `time_gap_minutes` | Minutes elapsed since vessel's last transmission |
-| `distance_from_lane` | Estimated nautical miles from the primary North Atlantic shipping corridor |
-
-### Isolation Forest Model
-
-- **Algorithm:** scikit-learn `IsolationForest` (ensemble of 200 isolation trees)
-- **Contamination:** `0.05` — expects ~5% of records to be genuine anomalies
-- **Input features:** speed, course_change_rate, time_gap_minutes, distance_from_lane (StandardScaler normalized)
-- **Output:** raw anomaly score normalized to [0,1] (1 = most anomalous), plus binary `is_anomaly` flag
-- **Rationale:** Isolation Forest works well on behavioral telemetry because it isolates outliers via random recursive partitioning rather than assuming a fixed distribution — ideal for the heterogeneous movement patterns of mixed vessel fleets.
-
-### Rule-Based Detection Logic
-
-Three deterministic threshold rules complement the model and provide human-interpretable flags:
-
-| Rule | Condition | Rationale |
-|---|---|---|
-| **Speed Anomaly** | speed > 20 kn (non-military) | Exceeds practical max for commercial cargo/tanker vessels |
-| **Dark Event** | time gap > 4 hours | AIS transponder switched off or jammed — a key MDA red flag |
-| **Course Anomaly** | course change > 60° per hourly ping | Indicates evasive maneuvering or navigation distress |
-
-### Risk Scoring Methodology
-
-A composite 0–100 risk score merges both detection layers:
-
-```
-risk_score = (IF_score_norm × 40) + (speed_flag × 25) + (dark_flag × 20) + (course_flag × 15)
-```
-
-| Score Range | Risk Level |
-|---|---|
-| 0 – 30 | Low |
-| 31 – 60 | Medium |
-| 61 – 100 | **High** |
+The system covers Rhode Island and Southern New England waters using five days of AIS data (January 1-5, 2025).
 
 ---
 
 ## Features
 
-- **Interactive dark-mode map** — full-width Plotly Scattermapbox on Carto Dark Matter tiles; anomalous pings rendered as scaled, color-coded markers; vessel track lines for selected vessel
-- **4-metric operational summary** — vessels tracked, anomalies detected, high-risk events, coverage period
-- **Sidebar filter controls** — date range slider, vessel type multiselect, risk level filter, anomalies-only toggle, vessel detail selector
-- **Anomaly breakdown bar chart** — count by type (Speed Spike, Dark Event, Course Anomaly, Isolation Forest)
-- **Risk score distribution histogram** — color-banded by risk tier with threshold markers
-- **Flagged vessel summary table** — ranked by risk score, color-coded risk level, anomaly type enumeration
-- **Behavioral time-series panel** — per-vessel speed and course plots with anomalous pings highlighted
-- **Zero-config synthetic data** — launches instantly with no external files required
-- **Hot-swap real data** — drop any conformant AIS CSV into `data/raw/` and restart
+- Ingests and decompresses raw NOAA AIS files (.zst / .tgz format)
+- Filters records to a Rhode Island geographic bounding box
+- Engineers behavioral features from raw transponder signals:
+  - Course change rate
+  - Inter-ping time gaps (used to detect dark events)
+  - Distance from shipping lanes
+- Applies Isolation Forest (unsupervised, contamination=0.05) to flag the most anomalous 5% of vessel tracks without labeled training data
+- Fuses ML anomaly scores with rule-based detectors for speed spikes, AIS dark events, and erratic course changes into a 0-100 composite risk score per vessel
+- Interactive Streamlit dashboard with a Carto vessel tracking map, flagged vessel table, and live filtering
 
 ---
 
-## Data Sources
+## What is a Dark Event?
 
-Designed for use with AIS (Automatic Identification System) vessel tracking data from NOAA / US Coast Guard. The system currently runs on synthetic data matching the real AIS schema exactly — swap to live data with no code changes.
+A dark event occurs when a vessel turns off or stops broadcasting its AIS transponder. All commercial vessels are legally required to broadcast AIS continuously, so going dark is inherently suspicious and can indicate smuggling, illegal fishing, sanctions evasion, or other illicit activity. This project detects dark events by flagging unusually large gaps between position pings for a given vessel.
 
-**Real AIS data:** [marinecadastre.gov/ais/](https://marinecadastre.gov/ais/)
+---
 
-Expected CSV schema:
+## Data
 
-```
-mmsi, timestamp, lat, lon, speed, course, vessel_name, vessel_type
-```
+AIS data is sourced from NOAA's Marine Cadastre / US Coast Guard:
+
+**Download:** https://marinecadastre.gov/ais/
+
+Place downloaded files in the `data/raw/` directory. The processed sample file is excluded from this repo due to GitHub file size limits.
+
+**Dataset used:** January 1-5, 2025 — approximately 662,000 position records filtered to Rhode Island and Southern New England waters.
+
+---
+
+## Tech Stack
+
+| Category | Tools |
+|---|---|
+| Language | Python |
+| Data Processing | pandas, NumPy |
+| Decompression | zstandard |
+| Machine Learning | scikit-learn (Isolation Forest) |
+| Visualization | Streamlit, Plotly, Carto Dark Matter |
+| Development | VS Code, Git/GitHub |
 
 ---
 
@@ -92,63 +61,62 @@ mmsi, timestamp, lat, lon, speed, course, vessel_name, vessel_type
 
 ```
 maritime-anomaly-detection/
+├── app.py                  # Streamlit dashboard
+├── requirements.txt        # Dependencies
 ├── data/
-│   ├── raw/          ← drop real AIS CSVs here
-│   └── processed/
-├── notebooks/
-│   └── eda.ipynb
-├── src/
-│   ├── data_processing.py   # AIS ingestion, synthetic data generation
-│   ├── anomaly_detection.py # Isolation Forest + rules + risk scoring
-│   └── utils.py             # Shared helpers, styling constants
-├── app.py                   # Streamlit dashboard entry point
-├── requirements.txt
+│   ├── raw/                # Raw AIS files (not included, see Data section)
+│   └── processed/          # Processed CSV (not included, see Data section)
 └── README.md
 ```
 
 ---
 
-## How to Run
+## Installation
 
 ```bash
-# 1. Install dependencies
+git clone https://github.com/liamwashburn/maritime-anomaly-detection.git
+cd maritime-anomaly-detection
 pip install -r requirements.txt
-
-# 2. Launch dashboard (synthetic data loads automatically)
 streamlit run app.py
-
-# 3. Optional: use real AIS data
-#    Copy your AIS CSV to data/raw/vessels.csv then restart
 ```
 
-The app will be available at `http://localhost:8501`.
+---
+
+## Requirements
+
+```
+streamlit
+pandas
+numpy
+scikit-learn
+plotly
+zstandard
+```
 
 ---
 
-## Skills Demonstrated
+## Research Background
 
-| Category | Technologies / Concepts |
-|---|---|
-| **Machine Learning** | Unsupervised anomaly detection, Isolation Forest, contamination tuning |
-| **Feature Engineering** | Time-series delta features, geospatial distance estimation, angular wrap-correction |
-| **Data Pipeline** | Pandas ETL, schema validation, synthetic data generation with controlled anomaly injection |
-| **Geospatial Visualization** | Plotly Scattermapbox, Carto tile layers, vessel track rendering |
-| **Dashboard Engineering** | Streamlit, multi-section layout, dark theme CSS injection, cached data loading |
-| **Scientific Python** | NumPy, pandas, scikit-learn, Plotly |
-| **Domain Knowledge** | AIS data schema, maritime vessel behavior modeling, MDA concepts (dark events, speed profiles) |
-| **Software Engineering** | Modular src/ package, docstrings, reproducible random seeds, filter pipeline |
+This project was informed by the following published research:
+
+**Primary Reference:**
+> Review on Machine Learning Approaches in Maritime Anomaly Detection Based on AIS Data
+> World Scientific, 2017
+> https://www.worldscientific.com/doi/10.1142/9789813220362_0104
+
+This review covers the use of AIS kinematic data with machine learning algorithms for vessel anomaly detection and informed the overall feature engineering and detection methodology used in this project.
+
+**Secondary Reference:**
+> Unsupervised Maritime Anomaly Detection for Intelligent Situational Awareness Using AIS Data
+> ScienceDirect, 2023
+> https://www.sciencedirect.com/science/article/abs/pii/S0950705123010614
+
+This paper validated the use of an unsupervised approach specifically because labeled vessel anomaly data is not readily available, which is why Isolation Forest was chosen over a supervised classifier.
 
 ---
 
-## Synthetic Data Details
+## Author
 
-The generated dataset injects the following controlled anomalies for demonstration:
-
-| Anomaly | Count | Description |
-|---|---|---|
-| Speed Spike | 3 vessels | 22–28 kn bursts lasting 2–6 pings on cargo/tanker vessels |
-| Course Anomaly | 2 vessels | 3–6 random heading reversals >90° in a single interval |
-| Dark Event | 2 vessels | 6–12 consecutive missing pings (transmission blackout) |
-| Location Anomaly | 2 vessels | 3–8 pings repositioned 6–10° outside the shipping corridor |
-
-All other records represent 20 vessels making realistic hourly AIS reports over 30 days in the North Atlantic.
+Liam Washburn
+University of Rhode Island — B.S. Data Science
+[github.com/liamwashburn](https://github.com/liamwashburn) | [linkedin.com/in/liamwashburn](https://linkedin.com/in/liamwashburn)
