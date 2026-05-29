@@ -8,20 +8,6 @@ from typing import Optional
 
 
 def load_data(filepath: Optional[str] = None) -> pd.DataFrame:
-    """
-    Load and standardize AIS data from a CSV file.
-    Handles both raw USCG AIS column names and pre-standardized column names.
-
-    Parameters
-    ----------
-    filepath : str, optional
-        Path to a real AIS CSV file.
-
-    Returns
-    -------
-    pd.DataFrame
-        Validated AIS DataFrame ready for feature engineering.
-    """
     if filepath is None:
         raise ValueError("No filepath provided. Pass the path to your AIS CSV file.")
 

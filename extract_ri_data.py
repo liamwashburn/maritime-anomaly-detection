@@ -1,4 +1,4 @@
-import zstandard as zstd
+import zstandard as zstd # type: ignore
 import pandas as pd
 import io
 import os
